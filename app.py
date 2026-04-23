@@ -5,10 +5,28 @@ import matplotlib.pyplot as plt
 st.set_page_config(page_title="Goldentics", layout="wide")
 
 # ================= LOAD DATA =================
-df = pd.read_csv('gold.csv')
+@st.cache_data
+def load_data():
+    df = pd.read_csv('gold.csv')
 
-df['Date'] = pd.to_datetime(df['Date'], errors='coerce')
-df = df.dropna(subset=['Date']).sort_values('Date')
+    # ===== CLEANING ANGKA =====
+    cols = ['Open', 'High', 'Low', 'Close']
+    for col in cols:
+        df[col] = df[col].astype(str).str.replace(',', '')
+        df[col] = pd.to_numeric(df[col], errors='coerce')
+
+    # ===== CLEANING DATE =====
+    df['Date'] = pd.to_datetime(df['Date'], errors='coerce')
+    df = df.dropna()
+    df = df.sort_values('Date')
+
+    return df
+
+try:
+    df = load_data()
+except Exception as e:
+    st.error(f"Gagal load data: {e}")
+    st.stop()
 
 # ================= TITLE =================
 st.title("📊 Goldentics Dashboard")
@@ -27,20 +45,26 @@ col2.metric("Perubahan", f"{change:.2f}")
 # ================= FILTER =================
 st.subheader("Filter Data")
 
-start_date = st.date_input("Start Date", df['Date'].min())
-end_date = st.date_input("End Date", df['Date'].max())
+start_date = st.date_input("Start Date", df['Date'].min().date())
+end_date = st.date_input("End Date", df['Date'].max().date())
 
-filtered = df[(df['Date'] >= str(start_date)) & (df['Date'] <= str(end_date))]
+filtered = df[
+    (df['Date'] >= pd.to_datetime(start_date)) &
+    (df['Date'] <= pd.to_datetime(end_date))
+]
 
 # ================= CHART =================
 st.subheader("Harga Emas")
 
-fig, ax = plt.subplots()
-ax.plot(filtered['Date'], filtered['Close'])
-ax.set_title("Gold Price")
-plt.xticks(rotation=45)
+if filtered.empty:
+    st.warning("Tidak ada data pada rentang tanggal ini")
+else:
+    fig, ax = plt.subplots()
+    ax.plot(filtered['Date'], filtered['Close'])
+    ax.set_title("Gold Price")
+    plt.xticks(rotation=45)
 
-st.pyplot(fig)
+    st.pyplot(fig)
 
 # ================= FORECAST (DUMMY) =================
 st.subheader("Forecast (Simulasi)")
@@ -61,3 +85,6 @@ if trend > 0:
     st.success("Harga emas menunjukkan tren naik 📈")
 else:
     st.warning("Harga emas menunjukkan tren turun 📉")
+
+vol = df['Close'].std()
+st.info(f"Volatilitas harga: {vol:.2f}")
